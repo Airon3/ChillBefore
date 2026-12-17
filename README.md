@@ -7,6 +7,7 @@ Il frigo che ti avvisa prima che le cose scadano.
 - Dove mettere ogni prodotto nel frigo
 - Ricette con quello che hai, attente alle allergie (Groq o Gemini)
 - Standby per risparmiare energia
+- Modalità touch: tastiera su schermo e scorrimento col dito (⚙️ → Schermo touch)
 
 ## Installazione su Raspberry Pi 5
 

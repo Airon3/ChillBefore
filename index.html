@@ -26,6 +26,13 @@ dialog::backdrop{background:#000a}.row{display:flex;gap:8px;flex-wrap:wrap;margi
 .note{font-size:15px;color:#9fb0c3}
 #sleep{background:#000;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border-radius:0;padding:0}
 #sleep::backdrop{background:#000}
+.touch,.touch *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.touch input{-webkit-user-select:text;user-select:text}
+#kb{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#0b1118;border-top:2px solid #2563eb;padding:6px 6px 8px;display:flex;flex-direction:column;gap:5px;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#kb[hidden]{display:none}.kr{display:flex;gap:5px}
+.kr button{flex:1;min-width:0;min-height:0;height:clamp(38px,8.4vh,58px);padding:0;font-size:clamp(17px,3.4vh,24px);border-radius:9px;background:#273342}
+.kr .sp{flex:4}.kr .ok{flex:2;background:#2563eb}.kr .on{background:#2563eb}
+dialog.kbo{margin:8px auto auto;max-height:calc(100vh - var(--kbh,260px) - 20px)}
 </style>
 <div id="top">
 <header><h1>ChillBefore</h1><div style="display:flex;gap:8px"><button id="set" aria-label="Impostazioni">⚙️</button><button id="ppl">👥 Persone</button><button id="cook">🍝 Cosa cucino?</button><button class="main" id="new">+ Aggiungi</button></div></header>
@@ -55,6 +62,9 @@ dialog::backdrop{background:#000a}.row{display:flex;gap:8px;flex-wrap:wrap;margi
 <label for="s_con">Cassetti del congelatore</label><input id="s_con" type="number" min="0" max="10">
 </div>
 <p class="note">I ripiani si contano dall'alto: il Ripiano 1 è quello più in alto. Metti 0 cassetti del congelatore se non ce l'hai.</p>
+<b>Schermo touch</b>
+<label for="s_kb" style="display:block;margin-top:8px">Tastiera su schermo e scorrimento col dito</label>
+<select id="s_kb"><option value="auto">Automatica (sul Raspberry e con schermi touch)</option><option value="on">Sempre attiva</option><option value="off">Mai (uso la tastiera fisica)</option></select>
 <b>Risparmio energetico</b>
 <label for="s_sb" style="display:block;margin-top:8px">Metti in standby dopo</label>
 <select id="s_sb"><option value="1">1 minuto</option><option value="2">2 minuti</option><option value="5">5 minuti</option><option value="10">10 minuti</option><option value="30">30 minuti</option><option value="0">Mai</option></select>
@@ -192,7 +202,7 @@ $('del').onclick=()=>{if(confirm('Eliminare questo prodotto?'))post('delete',{id
 
 /* ---------- impostazioni ---------- */
 const KEYS=['rip','cas','bal','con'];
-$('set').onclick=()=>{for(const k of KEYS)$('s_'+k).value=cfg[k];$('s_sb').value=cfg.sb;$('s_bl').checked=cfg.bl;$('smsg').textContent='';$('umsg').textContent='';showVer();$('sd').showModal()};
+$('set').onclick=()=>{for(const k of KEYS)$('s_'+k).value=cfg[k];$('s_sb').value=cfg.sb;$('s_kb').value=cfg.kb||'auto';$('s_bl').checked=cfg.bl;$('smsg').textContent='';$('umsg').textContent='';showVer();$('sd').showModal()};
 $('sclose').onclick=()=>$('sd').close();
 async function showVer(){try{const v=await(await fetch('/api/version')).json();
  $('ver').textContent='Versione '+v.version+(v.can_update?'':'. Sul PC aggiorni scaricando la versione nuova.');$('upd').hidden=!v.can_update}catch(e){}}
@@ -201,14 +211,14 @@ $('upd').onclick=async()=>{const u=$('upd'),M=$('umsg');u.disabled=true;M.textCo
   if(r.restart){M.textContent+='\n\nRiavvio in corso...';
    for(let i=0;i<40;i++){await new Promise(z=>setTimeout(z,1000));
     try{await fetch('/api/version');break}catch(e){}}
-   if(r.install){M.textContent=r.msg+'\n\nQuesta versione cambia anche l\'installazione: apri il Terminale e scrivi\ncd ~/chillbefore && bash installa.sh';
+   if(r.install||r.reboot){M.textContent=r.msg+'\n\n'+(r.install?'Questa versione cambia anche l\'installazione: apri il Terminale e scrivi\ncd ~/chillbefore && bash installa.sh':'Per applicare tutte le novità riavvia il Raspberry (menu → Spegni → Riavvia).');
     const b=document.createElement('button');b.textContent='Ricarica';b.onclick=()=>location.reload();M.append(document.createElement('br'),b)}
    else{M.textContent+=' fatto!';setTimeout(()=>location.reload(),3000)}}}
  catch(e){M.textContent='Il server non risponde.'}
  u.disabled=false};
-$('ssave').onclick=async()=>{const b={sb:+$('s_sb').value,bl:$('s_bl').checked};for(const k of KEYS)b[k]=+$('s_'+k).value;
+$('ssave').onclick=async()=>{const b={sb:+$('s_sb').value,bl:$('s_bl').checked,kb:$('s_kb').value};for(const k of KEYS)b[k]=+$('s_'+k).value;
  const r=await api('settings',b);if(!r.ok){$('smsg').textContent='Controlla i numeri: da 0 a 10, e almeno 1 ripiano.';return}
- cfg=b;$('sd').close();render()};
+ cfg={...cfg,...b};applyKb();$('sd').close();render()};
 
 /* ---------- standby ---------- */
 let last=Date.now(),asleep=false;
@@ -243,5 +253,68 @@ $('go').onclick=async()=>{const g=$('go');g.disabled=true;$('out').textContent='
   $('out').textContent=r.text||r.error}catch(e){$('out').textContent='Il server non risponde: la finestra nera è aperta?'}
  g.disabled=false};
 
-(async()=>{try{cfg=await(await fetch('/api/settings')).json()}catch(e){}load();setInterval(load,60000)})();
+/* ---------- modalità touch: tastiera su schermo ---------- */
+const kbEl=document.createElement('div');kbEl.id='kb';kbEl.hidden=true;
+let kbIn=null,kbLayer='abc',kbShift=false,kbTimer=0;
+const touchMode=()=>cfg.kb==='on'||(cfg.kb!=='off'&&(!!cfg.pi||matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0));
+const kbEligible=el=>!!el&&el.tagName==='INPUT'&&el.type!=='checkbox'&&['text','number','search'].includes(el.type)&&!el.readOnly&&!el.disabled;
+const isNum=el=>el.type==='number'||el.dataset.im==='numeric';
+const autoShift=el=>!el.value&&(el.id==='name'||el.id==='pname');
+const D10=['1','2','3','4','5','6','7','8','9','0'];
+const ROWS={abc:[D10,[...'qwertyuiop'],[...'asdfghjkl'],['⇧',...'zxcvbnm','⌫']],
+ sym:[D10,['à','è','é','ì','ò','ù','ç','ñ',"'",'"'],['-','_','(',')','/',':',';','&','%','+'],['.',',','?','!','@','#','*','=','€','⌫']],
+ num:[['1','2','3'],['4','5','6'],['7','8','9'],['⌫','0','OK']]};
+function kbDraw(){const L=kbIn&&isNum(kbIn)?'num':kbLayer;kbEl.replaceChildren();
+ const rows=[...ROWS[L]];if(L!=='num')rows.push(['TOG',',',' ','.','OK']);
+ for(const r of rows){const d=document.createElement('div');d.className='kr';
+  for(const k of r){const b=document.createElement('button');b.type='button';b.dataset.k=k;
+   b.textContent=k==='TOG'?(L==='abc'?'?123':'ABC'):k===' '?'spazio':k==='OK'?'OK':(L==='abc'&&kbShift&&k.length===1?k.toUpperCase():k);
+   if(k===' ')b.className='sp';else if(k==='OK')b.className='ok';else if(k==='⇧'&&kbShift)b.className='on';
+   d.append(b)}kbEl.append(d)}}
+function kbOpen(el){const dlg=el.closest('dialog');if(!dlg)return;clearTimeout(kbTimer);
+ const first=kbIn!==el;kbIn=el;if(first){kbLayer='abc';kbShift=autoShift(el)}kbDraw();
+ if(kbEl.parentNode!==dlg)dlg.append(kbEl);kbEl.hidden=false;
+ document.querySelectorAll('dialog.kbo').forEach(d=>d!==dlg&&d.classList.remove('kbo'));
+ dlg.classList.add('kbo');dlg.style.setProperty('--kbh',kbEl.offsetHeight+'px');
+ setTimeout(()=>el.scrollIntoView({block:'center'}),80)}
+function kbClose(){kbIn=null;kbEl.hidden=true;document.querySelectorAll('dialog.kbo').forEach(d=>d.classList.remove('kbo'))}
+function kbKey(k){const el=kbIn;if(!el)return;
+ if(k==='⇧'){kbShift=!kbShift;return kbDraw()}
+ if(k==='TOG'){kbLayer=kbLayer==='abc'?'sym':'abc';return kbDraw()}
+ if(k==='OK'){el.blur();return kbClose()}
+ if(document.activeElement!==el)el.focus();
+ if(k==='⌫'){if(el.type==='number')el.value=el.value.slice(0,-1);
+  else{const s=el.selectionStart,e=el.selectionEnd;if(s!==e)el.setRangeText('',s,e,'end');else if(s>0)el.setRangeText('',s-1,s,'end')}}
+ else{const ch=k===' '?' ':(kbLayer==='abc'&&kbShift&&k.length===1?k.toUpperCase():k);
+  if(el.type==='number')el.value+=ch;else el.setRangeText(ch,el.selectionStart,el.selectionEnd,'end')}
+ el.dispatchEvent(new Event('input',{bubbles:true}));
+ const ns=autoShift(el);if(ns!==kbShift){kbShift=ns;kbDraw()}}
+kbEl.addEventListener('mousedown',e=>e.preventDefault());
+kbEl.addEventListener('pointerdown',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();kbKey(b.dataset.k)});
+document.addEventListener('click',e=>{const el=e.target;if(touchMode()&&kbEligible(el)&&document.activeElement===el)kbOpen(el)},true);
+document.addEventListener('focusout',e=>{if(!kbEligible(e.target))return;clearTimeout(kbTimer);
+ kbTimer=setTimeout(()=>{if(!kbEligible(document.activeElement))kbClose()},300)});
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('close',kbClose));
+function applyKb(){const on=touchMode();document.documentElement.classList.toggle('touch',on);
+ document.querySelectorAll('input').forEach(i=>{i.autocomplete='off';if(i.dataset.im===undefined)i.dataset.im=i.getAttribute('inputmode')||'';
+  if(on)i.setAttribute('inputmode','none');else if(i.dataset.im)i.setAttribute('inputmode',i.dataset.im);else i.removeAttribute('inputmode')});
+ if(!on)kbClose()}
+/* ---------- modalità touch: scorrere trascinando ---------- */
+{let g=null,moved=false,block=false,raf=0;
+ const scroller=el=>{for(;el&&el!==document.body&&el!==document.documentElement;el=el.parentElement){
+  const o=getComputedStyle(el).overflowY;if((o==='auto'||o==='scroll')&&el.scrollHeight>el.clientHeight+1)return el}return document.scrollingElement};
+ addEventListener('pointerdown',e=>{cancelAnimationFrame(raf);g=null;
+  if(!touchMode()||e.pointerType==='touch'||e.button!==0||e.target.closest('input,select,textarea,#kb'))return;
+  const s=scroller(e.target);if(!s)return;
+  const bar=s===document.scrollingElement?e.clientX>=document.documentElement.clientWidth:e.clientX>s.getBoundingClientRect().left+s.clientLeft+s.clientWidth;
+  if(bar)return;moved=false;g={s,y:e.clientY,st:s.scrollTop,ly:e.clientY,lt:performance.now(),v:0}},true);
+ addEventListener('pointermove',e=>{if(!g)return;const dy=e.clientY-g.y;if(!moved&&Math.abs(dy)<8)return;moved=true;
+  g.s.scrollTop=g.st-dy;const t=performance.now(),dt=t-g.lt;
+  if(dt>0){g.v=0.6*g.v+0.4*((e.clientY-g.ly)/dt);g.ly=e.clientY;g.lt=t}},true);
+ const end=()=>{if(!g)return;const o=g;g=null;if(!moved)return;block=true;setTimeout(()=>block=false,60);
+  let v=performance.now()-o.lt>80?0:-o.v*16;
+  const step=()=>{if(Math.abs(v)<0.5)return;const b=o.s.scrollTop;o.s.scrollTop=b+v;if(o.s.scrollTop===b)return;v*=0.95;raf=requestAnimationFrame(step)};step()};
+ addEventListener('pointerup',end,true);addEventListener('pointercancel',()=>{g=null},true);
+ addEventListener('click',e=>{if(block){e.stopImmediatePropagation();e.preventDefault()}},true)}
+(async()=>{try{cfg=await(await fetch('/api/settings')).json()}catch(e){}applyKb();load();setInterval(load,60000)})();
 </script></html>

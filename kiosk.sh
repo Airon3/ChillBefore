@@ -9,5 +9,6 @@ done
 BROWSER="$(command -v chromium || command -v chromium-browser)"
 exec "$BROWSER" --kiosk --noerrdialogs --disable-infobars --no-first-run \
   --password-store=basic --disable-session-crashed-bubble --disable-features=Translate \
+  --touch-events=enabled --ozone-platform-hint=auto --enable-wayland-ime \
   --check-for-update-interval=31536000 --user-data-dir="$HOME/.config/chillbefore-chromium" \
   http://127.0.0.1:8000

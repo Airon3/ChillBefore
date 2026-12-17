@@ -80,7 +80,13 @@ def ask(who, model, key, prompt):
         return {"error": f"nessuna risposta ({type(e).__name__})"}
 
 BACKLIGHT = os.environ.get("FRIGO_BACKLIGHT_GLOB", "/sys/class/backlight/*/bl_power")
-DEFAULTS = {"rip": 4, "cas": 1, "bal": 3, "con": 3, "sb": 5, "bl": False}
+DEFAULTS = {"rip": 4, "cas": 1, "bal": 3, "con": 3, "sb": 5, "bl": False, "kb": "auto"}
+
+def is_pi():
+    if os.environ.get("FRIGO_PI"): return True
+    try: return b"Raspberry Pi" in Path("/proc/device-tree/model").read_bytes()
+    except OSError: return False
+IS_PI = is_pi()
 
 def getcfg():
     r = q("SELECT v FROM settings WHERE k='config'")
@@ -89,6 +95,8 @@ def getcfg():
 def setcfg(d):
     c = {k: int(d[k]) for k in ("rip", "cas", "bal", "con", "sb")}
     c["bl"] = bool(d.get("bl"))
+    c["kb"] = d.get("kb", "auto")
+    if c["kb"] not in ("auto", "on", "off"): raise ValueError
     if not 1 <= c["rip"] <= 10 or any(not 0 <= c[k] <= 10 for k in ("cas", "bal", "con")) \
        or c["sb"] not in (0, 1, 2, 5, 10, 30): raise ValueError
     q("INSERT OR REPLACE INTO settings VALUES('config', ?)", (json.dumps(c),))
@@ -101,7 +109,7 @@ def screen(on):
         except OSError: pass
     return done
 
-VERSION = "3.7"
+VERSION = "3.8"
 CAN_UPDATE = (DIR / ".git").exists() and sys.platform.startswith("linux")
 
 def git(*a):
@@ -138,9 +146,9 @@ def update():
         return {"error": "Aggiornamento non riuscito: qualche file del programma è stato modificato a mano."}
     news = git("log", "--format=• %s", f"{old}..{new}").stdout.strip()
     changed = git("diff", "--name-only", old, new).stdout.split()
-    install = any(f in changed for f in ("installa.sh", "kiosk.sh"))
+    install, reboot = "installa.sh" in changed, "kiosk.sh" in changed
     threading.Thread(target=restart, daemon=True).start()
-    return {"ok": True, "restart": True, "install": install, "msg": "Aggiornato! Novità:\n" + news}
+    return {"ok": True, "restart": True, "install": install, "reboot": reboot, "msg": "Aggiornato! Novità:\n" + news}
 
 def init():
     q("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
@@ -184,7 +192,7 @@ class H(BaseHTTPRequestHandler):
         elif self.path == "/api/items":
             self.send(q("SELECT * FROM items WHERE finished IS NULL ORDER BY expiry"))
         elif self.path == "/api/settings":
-            self.send(getcfg())
+            self.send({**getcfg(), "pi": IS_PI})
         elif self.path == "/api/version":
             self.send(version())
         elif self.path == "/api/people":
