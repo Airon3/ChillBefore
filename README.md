@@ -45,6 +45,29 @@ e poi apri http://127.0.0.1:8000
 | Vedere gli errori | `journalctl -u chillbefore -n 30` |
 | Togliere l'avvio automatico | `bash ~/chillbefore/disinstalla.sh` |
 
+## Spegnere lo schermo in standby
+
+In ⚙️ spunta **Spegni davvero lo schermo in standby**. Sul Raspberry:
+- schermo touch ufficiale: spegne la retroilluminazione;
+- schermo HDMI: toglie il segnale con `wlopm` e il pannello si spegne da solo.
+  Si riaccende toccando lo schermo o premendo un tasto.
+
+Per provare senza aspettare: `python3 ~/chillbefore/server.py --prova-schermo`
+(lo schermo si spegne 6 secondi e si riaccende).
+
+### Se lo schermo non si riaccende
+
+Su alcune versioni recenti di Raspberry Pi OS (labwc 0.20) un pannello HDMI spento a lungo
+può restare nero. Con una tastiera o dal telefono via SSH:
+
+```bash
+wlr-randr --output HDMI-A-1 --on --preferred
+# se non basta:
+sudo systemctl restart lightdm
+```
+
+Se succede, togli la spunta in ⚙️: lo standby torna a essere solo lo schermo nero.
+
 ## Dati
 
 Prodotti, persone e impostazioni sono in `frigo.db`; le chiavi delle AI in

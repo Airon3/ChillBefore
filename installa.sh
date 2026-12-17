@@ -64,11 +64,12 @@ Categories=Utility;"
 printf '%s\n' "$DESK" > "$HOME/.config/autostart/chillbefore.desktop"
 printf '%s\n' "$DESK" > "$HOME/.local/share/applications/chillbefore.desktop"
 
-echo "==> 5/6 Permesso per spegnere la retroilluminazione"
+echo "==> 5/6 Spegnimento dello schermo in standby"
+sudo apt-get install -y wlopm wlr-randr || echo "    (wlopm/wlr-randr non disponibili: lo standby userà solo lo schermo nero)"
 sudo tee /etc/udev/rules.d/99-chillbefore-backlight.rules >/dev/null <<'RULE'
 SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp video /sys/class/backlight/%k/bl_power", RUN+="/bin/chmod g+w /sys/class/backlight/%k/bl_power"
 RULE
-sudo usermod -aG video "$USER_NAME"
+sudo usermod -aG video,input "$USER_NAME"
 BL=no
 for f in /sys/class/backlight/*/bl_power; do
   [ -e "$f" ] || continue
@@ -84,8 +85,9 @@ done
 echo
 if [ "$ok" = yes ]; then echo "OK: il server risponde su http://127.0.0.1:8000"
 else echo "ATTENZIONE: il server non risponde. Guarda l'errore con:  journalctl -u chillbefore -n 30"; fi
-if [ "$BL" = yes ]; then echo "OK: display con retroilluminazione trovato, lo standby puo' spegnerlo davvero"
-else echo "Nota: nessuna retroilluminazione controllabile trovata (normale con schermi HDMI): in standby lo schermo diventa solo nero"; fi
+if [ "$BL" = yes ]; then echo "OK: display con retroilluminazione controllabile, lo standby puo' spegnerlo davvero"
+elif command -v wlopm >/dev/null; then echo "OK: schermo HDMI, lo standby lo spegne togliendo il segnale (wlopm). Provalo con:  python3 ~/chillbefore/server.py --prova-schermo"
+else echo "Nota: nessun metodo per spegnere lo schermo trovato: in standby diventa solo nero"; fi
 echo
 echo "Fatto! Riavvia con:  sudo reboot"
 echo "Per uscire dallo schermo intero: Alt+F4. Per riaprirlo: menu > Accessori > ChillBefore"

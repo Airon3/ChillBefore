@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ChillBefore. Avvio: python3 server.py  ->  http://localhost:8000"""
-import glob, json, os, sqlite3, subprocess, sys, threading, time, urllib.request, urllib.error
+import glob, json, os, select, shutil, sqlite3, struct, subprocess, sys, threading, time, urllib.request, urllib.error
 from contextlib import closing
 from datetime import date, datetime
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -101,15 +101,96 @@ def setcfg(d):
        or c["sb"] not in (0, 1, 2, 5, 10, 30): raise ValueError
     q("INSERT OR REPLACE INTO settings VALUES('config', ?)", (json.dumps(c),))
 
-def screen(on):
-    if not getcfg()["bl"]: return False
+SCREEN = {"off": False, "outs": []}
+SLOCK = threading.Lock()
+INPUTS = os.environ.get("FRIGO_INPUT_GLOB", "/dev/input/event*")
+EVSZ = struct.calcsize("llHHi")
+
+def run(cmd, env=None):
+    try: return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=8)
+    except (OSError, subprocess.TimeoutExpired): return None
+
+def wl_env():
+    rt = os.environ.get("FRIGO_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    socks = sorted(x for x in glob.glob(f"{rt}/wayland-*") if not x.endswith(".lock"))
+    return {**os.environ, "XDG_RUNTIME_DIR": rt, "WAYLAND_DISPLAY": os.path.basename(socks[0])} if socks else None
+
+def outputs(env):
+    r = run(["wlr-randr"], env) if shutil.which("wlr-randr") else None
+    return [l.split()[0] for l in r.stdout.splitlines() if l.strip() and not l[0].isspace()] if r and r.returncode == 0 else []
+
+def wl_healthy(env):
+    r = run(["wlopm", "--json"], env)
+    if not r or r.returncode: return False
+    try: data = json.loads(r.stdout or "[]")
+    except ValueError: return True
+    return bool(data) and not any(isinstance(e, dict) and e.get("power") in (False, "off", 0) for e in data)
+
+def hw_screen(on):
+    """Spegne/riaccende lo schermo vero. True se ha funzionato."""
     done = False
     for f in glob.glob(BACKLIGHT):
         try: Path(f).write_text("0" if on else "1"); done = True
         except OSError: pass
-    return done
+    if done: return True
+    env = wl_env()
+    if env and shutil.which("wlopm"):
+        if not on: SCREEN["outs"] = outputs(env) or SCREEN["outs"]
+        r = run(["wlopm", "--on" if on else "--off", "*"], env)
+        if not (r and r.returncode == 0): return False
+        if on and not wl_healthy(env):
+            for o in SCREEN["outs"]: run(["wlr-randr", "--output", o, "--on", "--preferred"], env)
+            if not wl_healthy(env): print("ATTENZIONE: lo schermo non risponde, vedi LEGGIMI: 'Se lo schermo non si riaccende'")
+        return True
+    if shutil.which("xset") and os.environ.get("DISPLAY", ":0"):
+        r = run(["xset", "dpms", "force", "on" if on else "off"], {**os.environ, "DISPLAY": os.environ.get("DISPLAY", ":0")})
+        return bool(r and r.returncode == 0)
+    return False
 
-VERSION = "3.8"
+def open_inputs():
+    fds = []
+    for p in glob.glob(INPUTS):
+        try: fds.append(os.open(p, os.O_RDONLY | os.O_NONBLOCK))
+        except OSError: pass
+    return fds
+
+def watch(fds):
+    """Aspetta un tocco o un tasto e riaccende lo schermo."""
+    t0 = time.time()
+    try:
+        while SCREEN["off"] and fds:
+            ready = select.select(fds, [], [], 1.0)[0]
+            for fd in ready:
+                try: data = os.read(fd, EVSZ * 64)
+                except BlockingIOError: continue
+                except OSError: data = b""
+                if not data: fds.remove(fd); os.close(fd); continue
+                for i in range(0, len(data) - EVSZ + 1, EVSZ):
+                    _, _, typ, _, val = struct.unpack_from("llHHi", data, i)
+                    if typ == 1 and val == 1 and time.time() - t0 > 2: return
+    finally:
+        for fd in fds:
+            try: os.close(fd)
+            except OSError: pass
+        screen(True)
+
+def screen(on):
+    if not on and not getcfg()["bl"]: return False
+    with SLOCK:
+        if on:
+            if SCREEN["off"]: SCREEN["off"] = False; hw_screen(True)
+            return True
+        if SCREEN["off"]: return True
+        fds = open_inputs()
+        if not fds: return False          # senza un modo sicuro per riaccenderlo non lo spengo
+        if not hw_screen(False):
+            for fd in fds: os.close(fd)
+            return False
+        SCREEN["off"] = True
+        threading.Thread(target=watch, args=(fds,), daemon=True).start()
+        return True
+
+VERSION = "3.9"
 CAN_UPDATE = (DIR / ".git").exists() and sys.platform.startswith("linux")
 
 def git(*a):
@@ -193,6 +274,8 @@ class H(BaseHTTPRequestHandler):
             self.send(q("SELECT * FROM items WHERE finished IS NULL ORDER BY expiry"))
         elif self.path == "/api/settings":
             self.send({**getcfg(), "pi": IS_PI})
+        elif self.path == "/api/screen-state":
+            self.send({"off": SCREEN["off"]})
         elif self.path == "/api/version":
             self.send(version())
         elif self.path == "/api/people":
@@ -241,6 +324,10 @@ class H(BaseHTTPRequestHandler):
         self.send({"ok": True})
 
 if __name__ == "__main__":
+    if "--prova-schermo" in sys.argv:
+        print("Spengo lo schermo per 6 secondi, poi lo riaccendo...")
+        ok = hw_screen(False); print("spento:", "sì" if ok else "NO (metodo non disponibile)")
+        time.sleep(6); print("riacceso:", "sì" if hw_screen(True) else "NO"); sys.exit(0)
     init()
     print(f"ChillBefore attivo: http://localhost:{PORT}   (Ctrl+C per fermare)")
     try: ThreadingHTTPServer((HOST, PORT), H).serve_forever()

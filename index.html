@@ -68,7 +68,7 @@ dialog.kbo{margin:8px auto auto;max-height:calc(100vh - var(--kbh,260px) - 20px)
 <b>Risparmio energetico</b>
 <label for="s_sb" style="display:block;margin-top:8px">Metti in standby dopo</label>
 <select id="s_sb"><option value="1">1 minuto</option><option value="2">2 minuti</option><option value="5">5 minuti</option><option value="10">10 minuti</option><option value="30">30 minuti</option><option value="0">Mai</option></select>
-<label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="s_bl" style="width:28px;height:28px;min-height:0;margin:0">Spegni anche la retroilluminazione (sul Raspberry)</label>
+<label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="s_bl" style="width:28px;height:28px;min-height:0;margin:0">Spegni davvero lo schermo in standby (Raspberry)</label>
 <p class="note">Tocca lo schermo nero per riaccenderlo.</p>
 <b>Aggiornamenti</b>
 <p class="note" id="ver"></p>
@@ -223,9 +223,11 @@ $('ssave').onclick=async()=>{const b={sb:+$('s_sb').value,bl:$('s_bl').checked,k
 /* ---------- standby ---------- */
 let last=Date.now(),asleep=false;
 for(const ev of ['pointerdown','keydown','touchstart','wheel'])addEventListener(ev,()=>{last=Date.now()},true);
-function sleep(){asleep=true;$('sleep').showModal();if(cfg.bl)api('screen',{on:false}).catch(()=>{})}
-$('sleep').addEventListener('close',()=>{asleep=false;last=Date.now();if(cfg.bl)api('screen',{on:true}).catch(()=>{});load()});
+let hwOff=false;
+function sleep(){asleep=true;hwOff=false;$('sleep').showModal();if(cfg.bl)api('screen',{on:false}).then(r=>r.json()).then(r=>{hwOff=!!r.hw}).catch(()=>{})}
+$('sleep').addEventListener('close',()=>{asleep=false;hwOff=false;last=Date.now();if(cfg.bl)api('screen',{on:true}).catch(()=>{});load()});
 $('sleep').onclick=()=>$('sleep').close();
+setInterval(async()=>{if(!asleep||!hwOff)return;try{if(!(await(await fetch('/api/screen-state')).json()).off)$('sleep').close()}catch(e){}},1000);
 setInterval(()=>{if(!asleep&&cfg.sb>0&&Date.now()-last>cfg.sb*6e4)sleep()},5000);
 
 /* ---------- persone e ricette ---------- */
