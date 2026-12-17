@@ -1,0 +1,7 @@
+# Dati personali: non vanno MAI su GitHub
+frigo.db
+frigo.db-journal
+chiave.txt
+chiave_groq.txt
+backup/
+__pycache__/

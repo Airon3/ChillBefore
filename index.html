@@ -1,0 +1,247 @@
+<!DOCTYPE html><html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>ChillBefore</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:19px system-ui;background:#10151c;color:#eef2f6}
+#top{position:sticky;top:0;z-index:1;background:#10151c;padding:12px 16px 10px}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:22px;margin:0}h3{margin-top:0}
+button,input,select{font:inherit;border-radius:12px;border:0;min-height:52px;padding:8px 16px}
+button{background:#273342;color:inherit}.main{background:#2563eb}.red{background:#9f2d2d}
+input,select{width:100%;background:#fff;color:#111;margin:6px 0 14px}
+#sort{display:flex;gap:6px;align-items:center;margin-top:10px;font-size:15px;color:#9fb0c3;flex-wrap:wrap}
+#sort button{min-height:40px;padding:4px 12px;font-size:16px}#sort .sel{background:#2563eb}
+#list{padding:0 12px 24px;display:grid;gap:10px}
+.item{display:flex;align-items:center;gap:12px;text-align:left;border-left:10px solid;width:100%}
+.item .t{flex:1;display:flex;flex-direction:column}.item small{font-size:14px;color:#9fb0c3;margin-top:2px}
+.ic{font-size:34px;width:44px;text-align:center;line-height:1}
+.grp{font-size:14px;color:#9fb0c3;margin:10px 4px 0;text-transform:uppercase;letter-spacing:.05em}
+.r{border-color:#ef4444}.y{border-color:#facc15}.g{border-color:#22c55e}
+#icons{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}#icons button{font-size:26px;min-height:48px;width:52px;padding:0}
+#icons .sel{outline:3px solid #2563eb;background:#1e3a8a}#icons .auto{width:auto;font-size:15px;padding:0 12px}
+#tip{font-size:15px;background:#16283d;border-radius:12px;padding:10px 12px;margin:6px 0 0}
+dialog{background:#1b2430;color:inherit;border:0;border-radius:18px;width:min(92vw,520px);padding:18px}
+dialog::backdrop{background:#000a}.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+#msg{font-size:15px;color:#facc15;min-height:20px}
+.num{display:grid;grid-template-columns:1fr 100px;gap:0 12px;align-items:center}.num input{margin:4px 0}
+.note{font-size:15px;color:#9fb0c3}
+#sleep{background:#000;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border-radius:0;padding:0}
+#sleep::backdrop{background:#000}
+</style>
+<div id="top">
+<header><h1>ChillBefore</h1><div style="display:flex;gap:8px"><button id="set" aria-label="Impostazioni">⚙️</button><button id="ppl">👥 Persone</button><button id="cook">🍝 Cosa cucino?</button><button class="main" id="new">+ Aggiungi</button></div></header>
+<div id="sort">Ordina per <button data-k="exp">⏰ Scadenza</button><button data-k="pos">🧊 Posizione</button><button data-k="az">🔤 A-Z</button><button data-k="tipo">🍎 Tipo</button></div>
+</div>
+<div id="list"></div>
+
+<dialog id="dlg"><form id="f">
+<div id="codebox"><label>Codice a barre (facoltativo)</label>
+<div class="row" style="flex-wrap:nowrap"><input id="code" inputmode="numeric" style="margin:0"><button type="button" id="find">Cerca</button></div></div>
+<div id="msg"></div>
+<label>Prodotto</label><input id="name" required>
+<label>Icona</label><div id="icons"></div>
+<label>Dove lo metto</label><div id="tip"></div><select id="place"></select>
+<label>Scadenza</label><input id="exp" type="date" required>
+<div class="row" id="quick"></div>
+<div class="row"><button class="main">Salva</button><button type="button" id="cancel">Annulla</button>
+<button type="button" id="done">Finito</button><button type="button" class="red" id="del">Elimina</button></div>
+</form></dialog>
+
+<dialog id="sd"><h3>⚙️ Impostazioni</h3>
+<b>Com'è fatto il tuo frigo</b>
+<div class="num">
+<label for="s_rip">Ripiani del frigo</label><input id="s_rip" type="number" min="1" max="10">
+<label for="s_cas">Cassetti frutta e verdura</label><input id="s_cas" type="number" min="0" max="10">
+<label for="s_bal">Balconcini dello sportello</label><input id="s_bal" type="number" min="0" max="10">
+<label for="s_con">Cassetti del congelatore</label><input id="s_con" type="number" min="0" max="10">
+</div>
+<p class="note">I ripiani si contano dall'alto: il Ripiano 1 è quello più in alto. Metti 0 cassetti del congelatore se non ce l'hai.</p>
+<b>Risparmio energetico</b>
+<label for="s_sb" style="display:block;margin-top:8px">Metti in standby dopo</label>
+<select id="s_sb"><option value="1">1 minuto</option><option value="2">2 minuti</option><option value="5">5 minuti</option><option value="10">10 minuti</option><option value="30">30 minuti</option><option value="0">Mai</option></select>
+<label style="display:flex;gap:12px;align-items:center"><input type="checkbox" id="s_bl" style="width:28px;height:28px;min-height:0;margin:0">Spegni anche la retroilluminazione (sul Raspberry)</label>
+<p class="note">Tocca lo schermo nero per riaccenderlo.</p>
+<b>Aggiornamenti</b>
+<p class="note" id="ver"></p>
+<button type="button" id="upd" hidden>🔄 Cerca aggiornamenti</button>
+<div id="umsg" style="white-space:pre-wrap;margin:10px 0"></div>
+<div id="smsg" style="color:#facc15"></div>
+<div class="row"><button class="main" id="ssave">Salva</button><button type="button" id="sclose">Annulla</button></div></dialog>
+
+<dialog id="pd"><h3>Persone</h3><div id="plist"></div>
+<form id="pf"><label>Nome</label><input id="pname" placeholder="Mamma" required>
+<label>Allergie o cose che non mangia</label><input id="pavoid" placeholder="glutine (celiaca), funghi...">
+<div id="pmsg" style="color:#facc15"></div>
+<div class="row"><button class="main" id="psave">Aggiungi persona</button><button type="button" id="pclose">Chiudi</button></div></form></dialog>
+
+<dialog id="rd"><h3>Chi mangia?</h3><div id="who"></div>
+<label style="display:block;margin-top:12px">Altre allergie o cose da evitare</label>
+<input id="extra" placeholder="es. lattosio, noci, crostacei">
+<div id="out" style="white-space:pre-wrap;margin:14px 0"></div>
+<p style="font-size:15px;color:#facc15">L'AI può sbagliare. In caso di allergie o celiachia controlla sempre le etichette di ogni ingrediente, tracce comprese.</p>
+<div class="row"><button class="main" id="go">Proponi ricette</button><button type="button" id="rclose">Chiudi</button></div></dialog>
+
+<dialog id="sleep"></dialog>
+
+<script>
+const $=i=>document.getElementById(i);
+const api=(p,b)=>fetch('/api/'+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+let id=null,icon='',place='',items=[],cfg={rip:4,cas:1,bal:3,con:3,sb:5,bl:false},sortBy='exp';
+try{sortBy=localStorage.getItem('sort')||'exp'}catch(e){}
+
+/* ---------- icone ---------- */
+const ICONS=[['🧊','surgelat'],['🍦','gelato'],['🧀','mozzarell burrat formagg parmigian grana ricott stracchin gorgonzol pecorin scamorz provol mascarpon philadelphia fontina asiago emmental brie feta taleggio'],
+['🥣','yogurt kefir'],['🧈','burro margarin'],['🥛','latte panna'],['🥚','uova uovo'],
+['🍗','pollo tacchino'],['🥓','pancetta bacon speck guanciale'],['🍖','prosciutt salam mortadell bresaol salsicc wurstel salum cotto'],
+['🥩','carne manzo bistecc vitell maiale macinat hamburger agnello'],['🦐','gamber scampi'],['🐟','pesce salmon tonno merluzz orata branzin acciugh alici sgombr'],
+['🍆','melanzan'],['🍅','pomodor passata pelati'],['🥗','insalat lattug rucola valerian'],['🥬','spinac bietol verdur'],['🥕','carot'],
+['🥒','zucchin cetriol'],['🫑','peperon'],['🌶️','peperoncin'],['🥦','broccol cavol'],['🧅','cipoll scalogn'],['🧄','aglio'],
+['🥔','patat'],['🍄','fungh champignon'],['🫘','fagiol ceci lenticchi piselli'],['🍋','limon lime'],['🍊','aranc mandarin clementin'],
+['🍐','pera pere'],['🍎','mela mele'],['🍌','banan'],['🍓','fragol'],['🍇','uva'],['🍑','pesca pesche albicocc'],['🥝','kiwi'],
+['🍉','anguria cocomer'],['🍈','melone'],['🥑','avocado'],['🍫','cioccolat nutella cacao'],['🍰','torta dolce tiramis'],['🍮','budino'],
+['🍞','pane piadin focacci'],['🍝','pasta spaghett penne fusill tortellin raviol gnocch lasagn tagliatell'],['🍕','pizza'],['🍚','riso risotto'],
+['🫙','marmellat confettur salsa pesto sugo maiones ketchup senape miele'],['🧃','succo spremut'],['🍺','birra'],['🍷','vino prosecco spumante'],
+['🥤','bibit cola aranciata gassosa'],['💧','acqua'],['🍲','avanzi minestr zuppa brodo']];
+const ALLICONS=[...ICONS.map(x=>x[0]),'🍽️'];
+const guess=n=>{n=n.toLowerCase();for(const[e,w]of ICONS)if(w.split(' ').some(k=>n.includes(k)))return e;return '🍽️'};
+const iconOf=x=>x.icon||guess(x.name);
+
+/* ---------- posizione nel frigo ---------- */
+const ZONES=[['basso',['🍗','🥩','🐟','🦐']],['medio',['🧀','🥣','🧈','🥛','🥚']],
+ ['verdura',['🍆','🍅','🥗','🥬','🥕','🥒','🫑','🌶️','🥦','🍄','🫘']],['frutta',['🍋','🍊','🍐','🍎','🍓','🍇','🍑','🥝','🍉','🍈','🥑']],
+ ['condimenti',['🫙']],['bevande',['🧃','🍺','🍷','🥤','💧']],['freezer',['🧊','🍦']],['dispensa',['🍌','🥔','🧅','🧄','🍞']]];
+const zoneOf=ic=>(ZONES.find(z=>z[1].includes(ic))||['alto'])[0];
+function slots(){const s=[],n=cfg.rip,b=cfg.bal;
+ for(let i=1;i<=n;i++)s.push(['r'+i,'Ripiano '+i+(n>1&&i==1?' (in alto)':n>1&&i==n?' (in basso)':'')]);
+ for(let i=1;i<=cfg.cas;i++)s.push(['c'+i,cfg.cas>1?'Cassetto '+i:'Cassetto frutta e verdura']);
+ for(let i=1;i<=b;i++)s.push(['s'+i,'Sportello, balconcino '+i+(b>1&&i==1?' (in alto)':b>1&&i==b?' (in basso)':'')]);
+ for(let i=1;i<=cfg.con;i++)s.push(['f'+i,'Congelatore, cassetto '+i]);
+ s.push(['d','Fuori frigo (dispensa)']);return s}
+const label=k=>(slots().find(s=>s[0]==k)||[])[1];
+function suggest(ic){const z=zoneOf(ic),n=cfg.rip,R=(k,why)=>({k,why});
+ if(z=='basso')return R('r'+n,'Carne e pesce crudi vanno sul ripiano più basso: è tra i più freddi e così non gocciolano sugli altri cibi.');
+ if(z=='medio')return R('r'+Math.max(1,Math.ceil(n/2)),'Latticini e uova stanno bene sui ripiani centrali, dove la temperatura è stabile. Meglio non tenerli nello sportello.');
+ if(z=='verdura'||z=='frutta'){
+  if(!cfg.cas)return R('r'+n,'Frutta e verdura vanno in basso, in un contenitore chiuso e lontano da carne e pesce crudi.');
+  return R('c'+(z=='frutta'&&cfg.cas>1?2:1),cfg.cas>1?'Nei cassetti l\'umidità è giusta per frutta e verdura. Meglio tenerle separate.':'Nel cassetto l\'umidità è giusta per frutta e verdura.')}
+ if(z=='condimenti'||z=='bevande'){
+  if(!cfg.bal)return R('r1','Va bene su un ripiano alto.');
+  return z=='bevande'?R('s'+cfg.bal,'Lo sportello è la zona meno fredda, adatta alle bevande. Le bottiglie pesanti vanno nel balconcino in basso.')
+                     :R('s1','Lo sportello è la zona meno fredda, adatta a salse e condimenti già aperti.')}
+ if(z=='freezer')return cfg.con?R('f1','Va nel congelatore.'):R('r'+n,'Non hai un congelatore: consumalo appena possibile.');
+ if(z=='dispensa')return R('d','Si conserva meglio fuori dal frigo, in un posto fresco, asciutto e al buio.');
+ return R('r1','Cibi pronti, salumi e avanzi vanno sui ripiani alti, lontano dai cibi crudi. Gli avanzi in un contenitore chiuso.')}
+const placeOf=x=>x.place&&label(x.place)?x.place:suggest(iconOf(x)).k;
+
+/* ---------- lista ---------- */
+async function load(){if(asleep)return;try{items=await(await fetch('/api/items')).json()}catch(e){return}render()}
+function render(){const L=$('list');L.replaceChildren();
+ document.querySelectorAll('#sort button').forEach(b=>b.classList.toggle('sel',b.dataset.k==sortBy));
+ if(!items.length){L.textContent='Il frigo è vuoto. Tocca + Aggiungi.';return}
+ const order=slots().map(s=>s[0]),xs=items.map(x=>({...x,ic:iconOf(x),pl:placeOf(x)}));
+ const by={exp:(a,b)=>a.expiry.localeCompare(b.expiry),
+  pos:(a,b)=>order.indexOf(a.pl)-order.indexOf(b.pl)||by.exp(a,b),
+  az:(a,b)=>a.name.localeCompare(b.name,'it',{sensitivity:'base'}),
+  tipo:(a,b)=>ALLICONS.indexOf(a.ic)-ALLICONS.indexOf(b.ic)||by.exp(a,b)};
+ xs.sort(by[sortBy]||by.exp);
+ const t=new Date(iso(new Date()));let grp=null;
+ for(const x of xs){
+  if(sortBy=='pos'&&x.pl!==grp){grp=x.pl;const h=document.createElement('div');h.className='grp';h.textContent=label(grp);L.append(h)}
+  const n=Math.round((new Date(x.expiry)-t)/864e5),e=document.createElement('button');
+  e.className='item '+(n<=0?'r':n<=3?'y':'g');
+  const ic=document.createElement('span');ic.className='ic';ic.textContent=x.ic;
+  const tx=document.createElement('span');tx.className='t';const b=document.createElement('b');b.textContent=x.name;
+  tx.append(b);if(sortBy!='pos'){const sm=document.createElement('small');sm.textContent=label(x.pl);tx.append(sm)}
+  const s=document.createElement('span');
+  s.textContent=n<-1?`scaduto da ${-n} giorni`:n==-1?'scaduto ieri':n==0?'oggi':n==1?'domani':`tra ${n} giorni`;
+  e.append(ic,tx,s);e.onclick=()=>open_(x);L.append(e)}}
+document.querySelectorAll('#sort button').forEach(b=>b.onclick=()=>{sortBy=b.dataset.k;try{localStorage.setItem('sort',sortBy)}catch(e){}render()});
+
+/* ---------- aggiungi / modifica ---------- */
+function drawIcons(){const D=$('icons');D.replaceChildren();const g=guess($('name').value);
+ const a=document.createElement('button');a.type='button';a.className='auto'+(icon?'':' sel');a.textContent='Auto '+g;
+ a.onclick=()=>{icon='';drawIcons()};D.append(a);
+ for(const e of ALLICONS){const b=document.createElement('button');b.type='button';b.textContent=e;
+  if(icon===e)b.className='sel';b.onclick=()=>{icon=e;drawIcons()};D.append(b)}
+ drawPlace()}
+function drawPlace(){const s=suggest(icon||guess($('name').value)),P=$('place');P.replaceChildren();
+ const o=(v,t)=>{const x=document.createElement('option');x.value=v;x.textContent=t;P.append(x)};
+ o('','Consigliato: '+label(s.k));for(const[k,l]of slots())o(k,l);
+ P.value=label(place)?place:'';$('tip').textContent='💡 '+label(s.k)+'. '+s.why}
+$('place').onchange=()=>{place=$('place').value};
+async function post(p,b){const r=await api(p,b);
+ if(!r.ok){$('msg').textContent='Non sono riuscito a salvare, controlla i dati';return}$('dlg').close();load()}
+function open_(x){id=x?x.id:null;$('f').reset();$('msg').textContent='';
+ $('codebox').hidden=!!x;$('done').hidden=$('del').hidden=!x;
+ icon=x?x.icon||'':'';place=x?x.place||'':'';if(x){$('name').value=x.name;$('exp').value=x.expiry}
+ drawIcons();$('dlg').showModal();if(!x)$('code').focus()}
+async function find(){const c=$('code').value.trim();if(!c)return;$('msg').textContent='Cerco...';
+ const r=await(await fetch('/api/lookup/'+encodeURIComponent(c))).json();
+ $('msg').textContent=r.name?'Trovato':'Non trovato: scrivi tu il nome, me lo ricordo per la prossima volta';
+ if(r.name){$('name').value=r.name;drawIcons()}}
+$('name').oninput=()=>drawIcons();
+$('find').onclick=find;
+$('code').onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();find()}};
+for(const [l,d] of [['Oggi',0],['+2 giorni',2],['+4 giorni',4],['+1 settimana',7],['+1 mese',30]]){
+ const b=document.createElement('button');b.type='button';b.textContent=l;
+ b.onclick=()=>{const t=new Date();t.setDate(t.getDate()+d);$('exp').value=iso(t)};$('quick').append(b)}
+$('new').onclick=()=>open_(null);$('cancel').onclick=()=>$('dlg').close();
+$('f').onsubmit=e=>{e.preventDefault();post(id?'edit':'add',{id,code:id?'':$('code').value,name:$('name').value,expiry:$('exp').value,icon,place})};
+$('done').onclick=()=>post('finish',{id});
+$('del').onclick=()=>{if(confirm('Eliminare questo prodotto?'))post('delete',{id})};
+
+/* ---------- impostazioni ---------- */
+const KEYS=['rip','cas','bal','con'];
+$('set').onclick=()=>{for(const k of KEYS)$('s_'+k).value=cfg[k];$('s_sb').value=cfg.sb;$('s_bl').checked=cfg.bl;$('smsg').textContent='';$('umsg').textContent='';showVer();$('sd').showModal()};
+$('sclose').onclick=()=>$('sd').close();
+async function showVer(){try{const v=await(await fetch('/api/version')).json();
+ $('ver').textContent='Versione '+v.version+(v.can_update?'':'. Sul PC aggiorni scaricando la versione nuova.');$('upd').hidden=!v.can_update}catch(e){}}
+$('upd').onclick=async()=>{const u=$('upd'),M=$('umsg');u.disabled=true;M.textContent='Controllo...';
+ try{const r=await(await api('update',{})).json();M.textContent=r.msg||r.error;
+  if(r.restart){M.textContent+='\n\nRiavvio in corso...';
+   for(let i=0;i<40;i++){await new Promise(z=>setTimeout(z,1000));
+    try{await fetch('/api/version');break}catch(e){}}
+   if(r.install){M.textContent=r.msg+'\n\nQuesta versione cambia anche l\'installazione: apri il Terminale e scrivi\ncd ~/chillbefore && bash installa.sh';
+    const b=document.createElement('button');b.textContent='Ricarica';b.onclick=()=>location.reload();M.append(document.createElement('br'),b)}
+   else{M.textContent+=' fatto!';setTimeout(()=>location.reload(),3000)}}}
+ catch(e){M.textContent='Il server non risponde.'}
+ u.disabled=false};
+$('ssave').onclick=async()=>{const b={sb:+$('s_sb').value,bl:$('s_bl').checked};for(const k of KEYS)b[k]=+$('s_'+k).value;
+ const r=await api('settings',b);if(!r.ok){$('smsg').textContent='Controlla i numeri: da 0 a 10, e almeno 1 ripiano.';return}
+ cfg=b;$('sd').close();render()};
+
+/* ---------- standby ---------- */
+let last=Date.now(),asleep=false;
+for(const ev of ['pointerdown','keydown','touchstart','wheel'])addEventListener(ev,()=>{last=Date.now()},true);
+function sleep(){asleep=true;$('sleep').showModal();if(cfg.bl)api('screen',{on:false}).catch(()=>{})}
+$('sleep').addEventListener('close',()=>{asleep=false;last=Date.now();if(cfg.bl)api('screen',{on:true}).catch(()=>{});load()});
+$('sleep').onclick=()=>$('sleep').close();
+setInterval(()=>{if(!asleep&&cfg.sb>0&&Date.now()-last>cfg.sb*6e4)sleep()},5000);
+
+/* ---------- persone e ricette ---------- */
+let pid=null;
+const people=async()=>(await fetch('/api/people')).json();
+function edit(p){pid=p?p.id:null;$('pname').value=p?p.name:'';$('pavoid').value=p?p.avoid:'';$('pmsg').textContent='';$('psave').textContent=p?'Salva modifiche':'Aggiungi persona'}
+async function showPeople(){const L=$('plist');L.replaceChildren();edit(null);
+ for(const p of await people()){const r=document.createElement('div');r.className='row';r.style.flexWrap='nowrap';
+  const b=document.createElement('button');b.style.flex=1;b.style.textAlign='left';b.textContent=p.name+': '+(p.avoid||'mangia tutto');b.onclick=()=>edit(p);
+  const x=document.createElement('button');x.className='red';x.textContent='✕';
+  x.onclick=async()=>{if(confirm('Eliminare '+p.name+'?')){await api('person-delete',{id:p.id});showPeople()}};
+  r.append(b,x);L.append(r)}}
+$('ppl').onclick=()=>{showPeople();$('pd').showModal()};$('pclose').onclick=()=>$('pd').close();
+$('pf').onsubmit=async e=>{e.preventDefault();const r=await api('person',{id:pid,name:$('pname').value,avoid:$('pavoid').value});
+ if(r.ok)showPeople();else $('pmsg').textContent='Non sono riuscito a salvare'};
+$('cook').onclick=async()=>{const W=$('who');W.replaceChildren();$('out').textContent='';$('extra').value='';
+ const ps=await people();if(!ps.length)W.textContent='Nessuna persona salvata: propongo ricette senza restrizioni.';
+ for(const p of ps){const l=document.createElement('label');l.style.cssText='display:flex;gap:12px;align-items:center;min-height:48px';
+  const c=document.createElement('input');c.type='checkbox';c.value=p.id;c.checked=true;c.style.cssText='width:28px;height:28px;min-height:0;margin:0';
+  l.append(c,p.name+(p.avoid?' (no: '+p.avoid+')':''));W.append(l)}
+ $('rd').showModal()};
+$('rclose').onclick=()=>$('rd').close();
+$('go').onclick=async()=>{const g=$('go');g.disabled=true;$('out').textContent='Ci penso...';
+ try{const r=await(await api('recipes',{people:[...document.querySelectorAll('#who input:checked')].map(c=>+c.value),extra:$('extra').value})).json();
+  $('out').textContent=r.text||r.error}catch(e){$('out').textContent='Il server non risponde: la finestra nera è aperta?'}
+ g.disabled=false};
+
+(async()=>{try{cfg=await(await fetch('/api/settings')).json()}catch(e){}load();setInterval(load,60000)})();
+</script></html>
