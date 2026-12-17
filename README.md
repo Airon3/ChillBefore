@@ -13,7 +13,7 @@ Il frigo che ti avvisa prima che le cose scadano.
 Serve Raspberry Pi OS (64-bit) con desktop. Nel Terminale:
 
 ```bash
-git clone https://github.com/TUO-UTENTE/chillbefore.git ~/chillbefore
+git clone https://github.com/Airon3/chillbefore.git ~/chillbefore
 cd ~/chillbefore
 bash installa.sh
 sudo reboot
