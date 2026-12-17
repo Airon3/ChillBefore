@@ -74,6 +74,9 @@ dialog.kbo{margin:8px auto auto;max-height:calc(100vh - var(--kbh,260px) - 20px)
 <p class="note" id="ver"></p>
 <button type="button" id="upd" hidden>🔄 Cerca aggiornamenti</button>
 <div id="umsg" style="white-space:pre-wrap;margin:10px 0"></div>
+<div id="sys" hidden><b>Sistema</b>
+<div class="row" style="margin-top:8px"><button type="button" id="x_exit">🚪 Esci dallo schermo intero</button><button type="button" id="x_reboot">🔄 Riavvia</button><button type="button" class="red" id="x_off">⏻ Spegni</button></div>
+<p class="note">Dopo l'uscita riapri ChillBefore dal menu del Raspberry: Accessori → ChillBefore.</p></div>
 <div id="smsg" style="color:#facc15"></div>
 <div class="row"><button class="main" id="ssave">Salva</button><button type="button" id="sclose">Annulla</button></div></dialog>
 
@@ -202,8 +205,12 @@ $('del').onclick=()=>{if(confirm('Eliminare questo prodotto?'))post('delete',{id
 
 /* ---------- impostazioni ---------- */
 const KEYS=['rip','cas','bal','con'];
-$('set').onclick=()=>{for(const k of KEYS)$('s_'+k).value=cfg[k];$('s_sb').value=cfg.sb;$('s_kb').value=cfg.kb||'auto';$('s_bl').checked=cfg.bl;$('smsg').textContent='';$('umsg').textContent='';showVer();$('sd').showModal()};
+$('set').onclick=()=>{for(const k of KEYS)$('s_'+k).value=cfg[k];$('s_sb').value=cfg.sb;$('s_kb').value=cfg.kb||'auto';$('s_bl').checked=cfg.bl;$('smsg').textContent='';$('umsg').textContent='';$('sys').hidden=!cfg.pi;showVer();$('sd').showModal()};
 $('sclose').onclick=()=>$('sd').close();
+const sysCall=async(a,q)=>{if(!confirm(q))return;try{const j=await(await api('system',{action:a})).json();$('smsg').textContent=j.error||j.msg||'Fatto'}catch(e){$('smsg').textContent='Il server non risponde.'}};
+$('x_exit').onclick=()=>sysCall('exit','Uscire dallo schermo intero?');
+$('x_reboot').onclick=()=>sysCall('reboot','Riavviare il Raspberry?');
+$('x_off').onclick=()=>sysCall('poweroff','Spegnere il Raspberry? Per riaccenderlo dovrai staccare e riattaccare la corrente.');
 async function showVer(){try{const v=await(await fetch('/api/version')).json();
  $('ver').textContent='Versione '+v.version+(v.can_update?'':'. Sul PC aggiorni scaricando la versione nuova.');$('upd').hidden=!v.can_update}catch(e){}}
 $('upd').onclick=async()=>{const u=$('upd'),M=$('umsg');u.disabled=true;M.textContent='Controllo...';

@@ -190,7 +190,7 @@ def screen(on):
         threading.Thread(target=watch, args=(fds,), daemon=True).start()
         return True
 
-VERSION = "3.9"
+VERSION = "3.10"
 CAN_UPDATE = (DIR / ".git").exists() and sys.platform.startswith("linux")
 
 def git(*a):
@@ -230,6 +230,19 @@ def update():
     install, reboot = "installa.sh" in changed, "kiosk.sh" in changed
     threading.Thread(target=restart, daemon=True).start()
     return {"ok": True, "restart": True, "install": install, "reboot": reboot, "msg": "Aggiornato! Novità:\n" + news}
+
+def system(action):
+    if not IS_PI: return {"error": "Disponibile solo sul Raspberry."}
+    if action == "exit":
+        r = run(["pkill", "-f", "chillbefore-chromium"])
+        if r and r.returncode == 0: return {"ok": True, "msg": "Chiusura in corso..."}
+        return {"error": "Lo schermo intero non risulta aperto."}
+    if action in ("reboot", "poweroff"):
+        ok = run(["sudo", "-n", "true"])
+        if not (ok and ok.returncode == 0): return {"error": "Manca il permesso di amministratore: dal menu del Raspberry scegli Spegni o Riavvia."}
+        threading.Timer(1.5, lambda: run(["sudo", "-n", "systemctl", action])).start()
+        return {"ok": True, "msg": "Riavvio in corso..." if action == "reboot" else "Spegnimento in corso..."}
+    return {"error": "Azione non valida."}
 
 def init():
     q("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
@@ -301,6 +314,8 @@ class H(BaseHTTPRequestHandler):
                     q("UPDATE items SET name=?, expiry=?, icon=?, place=? WHERE id=?", (name, exp, icon, place, int(d["id"])))
             elif p == "/api/settings":
                 setcfg(d)
+            elif p == "/api/system":
+                return self.send(system(str(d["action"])))
             elif p == "/api/update":
                 return self.send(update())
             elif p == "/api/screen":

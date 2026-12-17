@@ -39,7 +39,7 @@ e poi apri http://127.0.0.1:8000
 
 | Cosa | Comando |
 |---|---|
-| Uscire dallo schermo intero | `Alt+F4` |
+| Uscire dallo schermo intero | ⚙️ → 🚪 Esci dallo schermo intero (o `Alt+F4`) |
 | Riaprire l'app | menu → Accessori → ChillBefore |
 | Riavviare il server | `sudo systemctl restart chillbefore` |
 | Vedere gli errori | `journalctl -u chillbefore -n 30` |
